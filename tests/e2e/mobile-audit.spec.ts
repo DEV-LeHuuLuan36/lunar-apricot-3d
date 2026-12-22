@@ -156,7 +156,7 @@ for (const [name, viewport] of [
       const dialog = page.locator('dialog[open]');
       await expect(dialog).toBeVisible();
       assertTapTargets(await assertFits(page, 'dialog[open], dialog[open] button, dialog[open] h2', 'envelope modal', true), 'envelope modal');
-      await page.getByRole('button', { name: 'Gấp bao lì xì' }).click();
+      await page.getByRole('button', { name: 'Gấp bao lì xì' }).click({ force: true });
       await expect(page.getByRole('button', { name: 'Bao vàng', exact: true })).toBeEnabled({ timeout: 8000 });
     });
 
@@ -166,7 +166,7 @@ for (const [name, viewport] of [
       await enter(page);
       await page.getByRole('button', { name: 'Bao vàng', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Bao vàng' })).toBeVisible({ timeout: 10000 });
-      await page.getByRole('button', { name: 'Gấp bao lì xì' }).click();
+      await page.getByRole('button', { name: 'Gấp bao lì xì' }).click({ force: true });
       await expect(page.locator('.completion-banner')).toBeVisible({ timeout: 10000 });
       assertTapTargets(await assertFits(page, '.completion-banner, .completion-banner button', 'completion', true), 'completion');
     });

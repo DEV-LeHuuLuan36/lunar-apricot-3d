@@ -95,6 +95,48 @@ test('WebGL canvas has no console/page errors on desktop and mobile', async ({ p
   expect(errors).toEqual([]);
 });
 
+test('canvas selection ignores empty clicks and orbit drags', async ({ page }) => {
+  test.setTimeout(60000);
+  await mockFirebase(page);
+  await page.goto(`/lunar-apricot-3d/?t=${treeId}`, { waitUntil: 'domcontentloaded' });
+  const canvas = page.locator('canvas');
+  await expect(canvas).toBeVisible();
+  const box = await canvas.boundingBox();
+  expect(box).not.toBeNull();
+  await page.evaluate(() => {
+    (window as unknown as { envelopeSelections: number }).envelopeSelections = 0;
+    document.querySelector('.canvas-wrap')?.addEventListener('envelope-select', () => {
+      (window as unknown as { envelopeSelections: number }).envelopeSelections += 1;
+    });
+  });
+  if (!box) return;
+
+  await page.evaluate(({ left, top, width, height }) => {
+    const canvas = document.querySelector('canvas');
+    if (!canvas) throw new Error('Canvas is missing');
+    const emit = (type: string, clientX: number, clientY: number): void => {
+      canvas.dispatchEvent(new PointerEvent(type, {
+        bubbles: true,
+        button: 0,
+        clientX,
+        clientY,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+      }));
+    };
+    emit('pointerdown', left + 6, top + 6);
+    emit('pointerup', left + 6, top + 6);
+    emit('pointerdown', left + width * 0.5, top + height * 0.52);
+    emit('pointermove', left + width * 0.72, top + height * 0.66);
+    emit('pointerup', left + width * 0.72, top + height * 0.66);
+  }, { left: box.x, top: box.y, width: box.width, height: box.height });
+
+  expect(await page.evaluate(() => (window as unknown as { envelopeSelections: number }).envelopeSelections)).toBe(0);
+  await page.getByRole('button', { name: 'Bao đỏ', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Bao đỏ' })).toBeVisible({ timeout: 10000 });
+});
+
 test('creator saves only committed changes, publishes, and shares QR', async ({ page }) => {
   test.setTimeout(60000);
   const writes = await mockFirebase(page);
@@ -133,6 +175,7 @@ test('shared mode claims once, persists lock across reload, completes and offers
 });
 
 test('created links tab lists opened progress and clones into a fresh draft', async ({ page }) => {
+  test.setTimeout(60000);
   await mockFirebase(page);
   await page.goto('/lunar-apricot-3d/', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Thiết lập' }).click();

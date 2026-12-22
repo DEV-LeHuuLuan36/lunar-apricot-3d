@@ -8,6 +8,7 @@ import { AnimationController } from './AnimationController';
 import { EnvelopeMesh } from './EnvelopeMesh';
 import { MaiTreeBuilder } from './MaiTreeBuilder';
 import { PetalSystem } from './PetalSystem';
+import { canSelectPointer, markPointerMove, type PointerGesture } from './pointerGesture';
 
 export interface SceneEnvelope {
   id: string;
@@ -35,6 +36,7 @@ export class TreeScene {
   private readonly motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly anchorPoints: THREE.Vector3[];
   private readonly updateTree: (time: number) => void;
+  private pointerDownPos: PointerGesture | null = null;
   private reducedMotion = this.motionQuery.matches;
   private frame = 0;
   private pixelWidth = 0;
@@ -71,7 +73,8 @@ export class TreeScene {
     this.anchorPoints = tree.anchors.map(anchor => anchor.clone().add(new THREE.Vector3(0, TREE_Y_OFFSET, 0)));
     this.updateTree = tree.update;
     this.scene.add(tree.root);
-    this.petals = new PetalSystem(this.scene);
+    const petalSpawnPoints = tree.petalSpawnPoints.map(point => point.clone().add(new THREE.Vector3(0, TREE_Y_OFFSET, 0)));
+    this.petals = new PetalSystem(this.scene, petalSpawnPoints, -1.55 + TREE_Y_OFFSET);
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.2, 0.44, 0.87));
@@ -83,6 +86,11 @@ export class TreeScene {
     document.addEventListener('fullscreenchange', this.onFullscreenChange);
     this.motionQuery.addEventListener('change', this.onMotionChange);
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
+    this.renderer.domElement.addEventListener('pointermove', this.onPointerMove);
+    this.renderer.domElement.addEventListener('pointerup', this.onPointerUp);
+    this.renderer.domElement.addEventListener('pointercancel', this.onPointerCancel);
+    this.renderer.domElement.addEventListener('pointerleave', this.onPointerCancel);
+    this.renderer.domElement.style.cursor = 'grab';
     this.resize();
     this.animate();
   }
@@ -189,14 +197,51 @@ export class TreeScene {
   }
 
   private readonly onPointerDown = (event: PointerEvent): void => {
-    if (this.animation.state !== 'idle') return;
+    if (!event.isPrimary || event.button !== 0 || this.animation.state !== 'idle') return;
+    if (this.pointerDownPos && this.pointerDownPos.pointerId !== event.pointerId) {
+      this.pointerDownPos = { ...this.pointerDownPos, active: false };
+      this.renderer.domElement.style.cursor = 'grabbing';
+      return;
+    }
+    this.pointerDownPos = { x: event.clientX, y: event.clientY, pointerId: event.pointerId, active: true };
+  };
+
+  private readonly onPointerMove = (event: PointerEvent): void => {
+    if (this.pointerDownPos && this.pointerDownPos.pointerId !== event.pointerId) {
+      this.pointerDownPos = { ...this.pointerDownPos, active: false };
+    } else if (this.pointerDownPos) {
+      this.pointerDownPos = markPointerMove(this.pointerDownPos, event);
+    }
+    if (this.pointerDownPos?.pointerId === event.pointerId && !this.pointerDownPos.active) {
+      this.renderer.domElement.style.cursor = 'grabbing';
+      return;
+    }
+    this.renderer.domElement.style.cursor = this.hitEnvelopeAt(event.clientX, event.clientY) ? 'pointer' : 'grab';
+  };
+
+  private readonly onPointerUp = (event: PointerEvent): void => {
+    const gesture = this.pointerDownPos;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (canSelectPointer(gesture, event, this.animation.state === 'idle')) {
+      const id = this.hitEnvelopeAt(event.clientX, event.clientY);
+      if (id) this.host.dispatchEvent(new CustomEvent('envelope-select', { detail: { id } }));
+    }
+    this.pointerDownPos = null;
+    this.renderer.domElement.style.cursor = 'grab';
+  };
+
+  private readonly onPointerCancel = (): void => {
+    this.pointerDownPos = null;
+    this.renderer.domElement.style.cursor = 'grab';
+  };
+
+  private hitEnvelopeAt(clientX: number, clientY: number): string | undefined {
     const rect = this.renderer.domElement.getBoundingClientRect();
-    this.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    this.pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(this.pointer, this.camera);
-    const hit = this.raycaster.intersectObjects(Array.from(this.envelopes.values(), item => item.root), true)[0];
-    let current: THREE.Object3D | null = hit?.object ?? null;
-    while (current && typeof current.userData.id !== 'string') current = current.parent;
-    if (typeof current?.userData.id === 'string') this.host.dispatchEvent(new CustomEvent('envelope-select', { detail: { id: current.userData.id } }));
+    const hitTargets = Array.from(this.envelopes.values()).flatMap(envelope => envelope.hitTargets);
+    const hit = this.raycaster.intersectObjects(hitTargets, false)[0];
+    return typeof hit?.object.userData.id === 'string' ? hit.object.userData.id : undefined;
   };
 
   private resize = (): void => {
@@ -233,6 +278,10 @@ export class TreeScene {
     document.removeEventListener('fullscreenchange', this.onFullscreenChange);
     this.motionQuery.removeEventListener('change', this.onMotionChange);
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
+    this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove);
+    this.renderer.domElement.removeEventListener('pointerup', this.onPointerUp);
+    this.renderer.domElement.removeEventListener('pointercancel', this.onPointerCancel);
+    this.renderer.domElement.removeEventListener('pointerleave', this.onPointerCancel);
     this.controls.dispose();
     this.petals.dispose();
     this.envelopes.forEach(envelope => envelope.dispose());

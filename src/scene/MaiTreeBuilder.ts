@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export interface MaiTreeBuild {
   root: THREE.Group;
   anchors: THREE.Vector3[];
+  petalSpawnPoints: THREE.Vector3[];
   update(time: number): void;
 }
 
@@ -228,6 +229,36 @@ function makeBlossomGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
+function makeLeafGeometry(): THREE.BufferGeometry {
+  const positions = new Float32Array([
+    0, 0, 0.014,
+    0.34, 0.02, 0,
+    0.64, 0.015, -0.004,
+    0.92, 0, 0,
+    0.64, -0.015, 0.004,
+    0.34, -0.02, 0,
+    0, 0, -0.014,
+  ]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex([0, 1, 6, 1, 2, 6, 2, 3, 6, 3, 4, 6, 4, 5, 6, 5, 0, 6]);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function makeLuckyCoinGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, 0.045, 0, TAU, false);
+  const hole = new THREE.Path();
+  hole.moveTo(-0.014, -0.014);
+  hole.lineTo(0.014, -0.014);
+  hole.lineTo(0.014, 0.014);
+  hole.lineTo(-0.014, 0.014);
+  hole.closePath();
+  shape.holes.push(hole);
+  return new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false, curveSegments: 16 });
+}
+
 function mergeBark(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const merged = mergeGeometries(parts, false);
   parts.forEach(part => part.dispose());
@@ -325,7 +356,7 @@ function createPlanter(rnd: () => number): THREE.Group {
   // Dense bed of small, natural flat-rounded white river pebbles (sỏi trắng)
   const pebbleGeometry = new THREE.IcosahedronGeometry(1, 1);
   const pebbleMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.52, metalness: 0 });
-  const pebbleCount = 260;
+  const pebbleCount = 420;
   const pebbles = new THREE.InstancedMesh(pebbleGeometry, pebbleMaterial, pebbleCount);
   const pebblePlacements: Placement[] = [];
   for (let i = 0; i < pebbleCount; i++) {
@@ -411,7 +442,7 @@ function buildSkeleton(rnd: () => number): Skeleton {
     barkParts.push(taperedTube(primary.curve, lerp(0.068, 0.032, f), 0.016, 18, 8));
 
     const branchAnchors: Limb[] = [];
-    const secTs = [0.34, 0.62, 0.86];
+    const secTs = [0.24, 0.47, 0.7, 0.9];
     for (let k = 0; k < secTs.length; k++) {
       const t = secTs[k] ?? 0.6;
       const side = k % 2 === 0 ? 1 : -1;
@@ -516,6 +547,7 @@ export class MaiTreeBuilder {
       }
     }
     root.add(this.createBlossoms(flowerPoints, blossomTex, rnd));
+    const petalSpawnPoints = flowerPoints.map(point => point.clone());
 
     // Subtle olive-green buds (nụ mai) near twig tips
     const budPlacements: Placement[] = [];
@@ -541,26 +573,35 @@ export class MaiTreeBuilder {
 
     // Sparse tender spring leaves (lộc non)
     const leafPlacements: Placement[] = [];
-    for (let i = 0; i < 95; i++) {
+    for (let i = 0; i < 150; i++) {
       const twig = pick(tipLimbs, rnd);
+      const position = twig.curve.getPoint(0.52 + 0.46 * rnd()).add(randomOffset(rnd, 0.06));
       leafPlacements.push({
-        position: twig.curve.getPoint(0.52 + 0.46 * rnd()).add(randomOffset(rnd, 0.06)),
+        position,
         quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 0.6 - 0.3, rnd() * TAU, rnd() * 0.6 - 0.3)),
-        scale: new THREE.Vector3(0.022, 0.004, 0.062),
+        scale: new THREE.Vector3(0.13 + rnd() * 0.035, 0.13 + rnd() * 0.035, 0.13 + rnd() * 0.035),
       });
+      petalSpawnPoints.push(position.clone());
     }
+    const leafMaterial = new THREE.MeshStandardMaterial({ color: 0x5eb33c, roughness: 0.62, side: THREE.DoubleSide });
     const leaves = placeInstances(
       new THREE.InstancedMesh(
-        new THREE.SphereGeometry(1, 6, 4),
-        new THREE.MeshStandardMaterial({ color: 0x7ca24c, roughness: 0.68, side: THREE.DoubleSide }),
+        makeLeafGeometry(),
+        leafMaterial,
         leafPlacements.length,
       ),
       leafPlacements,
     );
+    const leafColor = new THREE.Color();
+    leafPlacements.forEach((_, index) => {
+      leafColor.set(index % 3 === 0 ? 0x4a9e32 : index % 3 === 1 ? 0x5eb33c : 0x6ec244);
+      leaves.setColorAt(index, leafColor);
+    });
+    if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
     root.add(leaves);
 
     // Tiny warm-amber pinpoint fairy lights woven subtly in inner-mid twigs (never stuck on bare trunk)
-    const lightCount = 58;
+    const lightCount = 68;
     const lightPlacements: Placement[] = [];
     const lightBase = new Float32Array(lightCount * 3);
     const lightPhase = new Float32Array(lightCount);
@@ -582,8 +623,7 @@ export class MaiTreeBuilder {
     );
     root.add(lights);
 
-    const tassels = this.createTassels(skeleton.secondaries, rnd);
-    root.add(tassels);
+    root.add(this.createOrnaments(skeleton.secondaries, rnd));
 
     const tint = new THREE.Color();
     const update = (time: number): void => {
@@ -596,7 +636,7 @@ export class MaiTreeBuilder {
     };
     update(0);
 
-    return { root, anchors: skeleton.anchors.map(anchor => anchor.clone()), update };
+    return { root, anchors: skeleton.anchors.map(anchor => anchor.clone()), petalSpawnPoints, update };
   }
 
   private createBlossoms(points: THREE.Vector3[], blossomTex: THREE.CanvasTexture, rnd: () => number): THREE.Group {
@@ -665,42 +705,125 @@ export class MaiTreeBuilder {
     return group;
   }
 
-  private createTassels(secondaries: Limb[], rnd: () => number): THREE.Group {
+  private createOrnaments(secondaries: Limb[], rnd: () => number): THREE.Group {
     const group = new THREE.Group();
-    const count = 14;
-    const cords: Placement[] = [];
-    const beads: Placement[] = [];
-    const skirts: Placement[] = [];
+    const branchPoint = (index: number, tMin: number, tRange: number): THREE.Vector3 => {
+      const limb = secondaries[index % secondaries.length];
+      if (!limb) return new THREE.Vector3();
+      return limb.curve.getPoint(tMin + rnd() * tRange);
+    };
 
-    const cordMesh = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.004, 0.004, 0.24, 5),
-      new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.42 }),
-      count,
-    );
-    const beadMesh = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.018, 6, 5),
-      new THREE.MeshStandardMaterial({ color: 0xe6b84c, metalness: 0.78, roughness: 0.24 }),
-      count,
-    );
-    const skirtMesh = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.008, 0.022, 0.14, 7),
-      new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.5 }),
-      count,
-    );
-
-    const step = Math.max(1, Math.floor(secondaries.length / count));
-    for (let k = 0; k < count; k++) {
-      const limb = secondaries[(k * step) % secondaries.length];
-      if (!limb) continue;
-      const point = limb.curve.getPoint(0.76 + rnd() * 0.16);
-      cords.push({ position: point.clone().add(new THREE.Vector3(0, -0.12, 0)) });
-      beads.push({ position: point.clone().add(new THREE.Vector3(0, -0.24, 0)) });
-      skirts.push({ position: point.clone().add(new THREE.Vector3(0, -0.32, 0)) });
+    const tasselCount = 20;
+    const tasselCords: Placement[] = [];
+    const tasselBeads: Placement[] = [];
+    const lanterns: Placement[] = [];
+    const tassels: Placement[] = [];
+    for (let index = 0; index < tasselCount; index++) {
+      const point = branchPoint(index * 2, 0.72, 0.2);
+      tasselCords.push({ position: point.clone().add(new THREE.Vector3(0, -0.18, 0)) });
+      tasselBeads.push({ position: point.clone().add(new THREE.Vector3(0, -0.38, 0)) });
+      lanterns.push({ position: point.clone().add(new THREE.Vector3(0, -0.5, 0)), scale: new THREE.Vector3(1, 1.2, 1) });
+      tassels.push({ position: point.clone().add(new THREE.Vector3(0, -0.67, 0)) });
     }
-    placeInstances(cordMesh, cords);
-    placeInstances(beadMesh, beads);
-    placeInstances(skirtMesh, skirts);
-    group.add(cordMesh, beadMesh, skirtMesh);
+    const tasselCordMesh = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.004, 0.004, 0.36, 5),
+      new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.42 }),
+      tasselCount,
+    );
+    const tasselBeadMesh = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.022, 6, 5),
+      new THREE.MeshStandardMaterial({ color: 0xe6b84c, metalness: 0.78, roughness: 0.24 }),
+      tasselCount,
+    );
+    const lanternMesh = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.05, 0.065, 0.13, 10),
+      new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.42 }),
+      tasselCount,
+    );
+    const tasselMesh = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(0.012, 0.16, 7),
+      new THREE.MeshStandardMaterial({ color: 0xe04a36, roughness: 0.5 }),
+      tasselCount,
+    );
+    placeInstances(tasselCordMesh, tasselCords);
+    placeInstances(tasselBeadMesh, tasselBeads);
+    placeInstances(lanternMesh, lanterns);
+    placeInstances(tasselMesh, tassels);
+
+    const coinStrings = 16;
+    const coinsPerString = 4;
+    const coinCords: Placement[] = [];
+    const coins: Placement[] = [];
+    const coinTips: Placement[] = [];
+    for (let index = 0; index < coinStrings; index++) {
+      const point = branchPoint(index * 3 + 1, 0.68, 0.24);
+      coinCords.push({ position: point.clone().add(new THREE.Vector3(0, -0.32, 0)) });
+      for (let coinIndex = 0; coinIndex < coinsPerString; coinIndex++) {
+        coins.push({ position: point.clone().add(new THREE.Vector3(0, -0.14 - coinIndex * 0.14, 0)) });
+      }
+      coinTips.push({ position: point.clone().add(new THREE.Vector3(0, -0.72, 0)) });
+    }
+    const coinCordMesh = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.003, 0.003, 0.64, 5),
+      new THREE.MeshStandardMaterial({ color: 0xb8862c, roughness: 0.42 }),
+      coinStrings,
+    );
+    const coinMesh = new THREE.InstancedMesh(
+      makeLuckyCoinGeometry(),
+      new THREE.MeshStandardMaterial({ color: 0xf0c84b, metalness: 0.88, roughness: 0.2 }),
+      coinStrings * coinsPerString,
+    );
+    const coinTipMesh = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(0.012, 0.09, 7),
+      new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.5 }),
+      coinStrings,
+    );
+    placeInstances(coinCordMesh, coinCords);
+    placeInstances(coinMesh, coins);
+    placeInstances(coinTipMesh, coinTips);
+
+    const gourdStrings = 11;
+    const gourdCords: Placement[] = [];
+    const gourds: Placement[] = [];
+    const gourdTips: Placement[] = [];
+    for (let index = 0; index < gourdStrings; index++) {
+      const point = branchPoint(index * 4 + 2, 0.7, 0.2);
+      gourdCords.push({ position: point.clone().add(new THREE.Vector3(0, -0.28, 0)) });
+      gourds.push({ position: point.clone().add(new THREE.Vector3(0, -0.45, 0)), scale: new THREE.Vector3(1, 1.2, 1) });
+      gourds.push({ position: point.clone().add(new THREE.Vector3(0, -0.56, 0)), scale: new THREE.Vector3(0.72, 0.78, 0.72) });
+      gourdTips.push({ position: point.clone().add(new THREE.Vector3(0, -0.7, 0)) });
+    }
+    const gourdCordMesh = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.003, 0.003, 0.56, 5),
+      new THREE.MeshStandardMaterial({ color: 0xc99738, roughness: 0.38 }),
+      gourdStrings,
+    );
+    const gourdMesh = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.045, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xe6b84c, metalness: 0.74, roughness: 0.24 }),
+      gourdStrings * 2,
+    );
+    const gourdTipMesh = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(0.012, 0.08, 7),
+      new THREE.MeshStandardMaterial({ color: 0xb71c1c, roughness: 0.48 }),
+      gourdStrings,
+    );
+    placeInstances(gourdCordMesh, gourdCords);
+    placeInstances(gourdMesh, gourds);
+    placeInstances(gourdTipMesh, gourdTips);
+
+    group.add(
+      tasselCordMesh,
+      tasselBeadMesh,
+      lanternMesh,
+      tasselMesh,
+      coinCordMesh,
+      coinMesh,
+      coinTipMesh,
+      gourdCordMesh,
+      gourdMesh,
+      gourdTipMesh,
+    );
     return group;
   }
 }

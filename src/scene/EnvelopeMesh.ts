@@ -77,6 +77,7 @@ function createFlapGeometry(): THREE.BufferGeometry {
 
 export class EnvelopeMesh {
   readonly root = new THREE.Group();
+  readonly hitTargets: THREE.Mesh[] = [];
   private readonly flap: THREE.Mesh;
   private readonly card: THREE.Mesh;
   private readonly cardFaceMaterial: THREE.MeshStandardMaterial;
@@ -99,6 +100,9 @@ export class EnvelopeMesh {
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.54, 0.032), lacquer);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 0.53), this.faceMaterial);
     face.position.z = 0.018;
+    body.userData.id = id;
+    face.userData.id = id;
+    this.hitTargets.push(body, face);
     this.root.add(body, face);
 
     this.flap = new THREE.Mesh(
@@ -106,6 +110,8 @@ export class EnvelopeMesh {
       new THREE.MeshStandardMaterial({ color: 0xc62828, metalness: 0.18, roughness: 0.32, side: THREE.DoubleSide }),
     );
     this.flap.morphTargetInfluences = [0];
+    this.flap.userData.id = id;
+    this.hitTargets.push(this.flap);
     this.root.add(this.flap);
 
     this.card = new THREE.Mesh(
