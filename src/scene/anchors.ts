@@ -1,0 +1,2 @@
+import * as THREE from 'three';
+export function distributeAnchors(count:number,radius=1.55):THREE.Vector3[]{if(!Number.isInteger(count)||count<1||count>30)throw new RangeError('Envelope count must be between 1 and 30');return Array.from({length:count},(_,index)=>{const angle=(index/count)*Math.PI*2-Math.PI/2;const ring=.72+(index%3)*.15;return new THREE.Vector3(Math.cos(angle)*radius*ring,-.62+(index%4)*.12,Math.sin(angle)*radius*.72);});}

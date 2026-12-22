@@ -1,0 +1,121 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "lunarApricot": {
+      "trees": {
+        ".read": false,
+        ".write": false,
+        "$treeId": {
+          ".read": true,
+          ".write": "!data.exists()",
+          ".validate": "$treeId.matches(/^[A-Za-z0-9_-]{16,32}$/) && newData.hasChildren(['meta', 'envelopes'])",
+          "meta": {
+            ".validate": "newData.hasChildren(['title', 'senderName', 'ownerDeviceId', 'createdAt', 'envelopeCount', 'totalAmount', 'hideAmountsBeforeOpen'])",
+            "title": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+            },
+            "senderName": {
+              ".validate": "newData.isString() && newData.val().length <= 60"
+            },
+            "ownerDeviceId": {
+              ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{16,64}$/)"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 60000 && newData.val() >= now - 300000"
+            },
+            "envelopeCount": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0"
+            },
+            "totalAmount": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3000000000 && newData.val() % 1 === 0"
+            },
+            "hideAmountsBeforeOpen": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "envelopes": {
+            "$envId": {
+              ".validate": "$envId.matches(/^env_([0-9]|1[0-9])$/) && newData.hasChildren(['id', 'label', 'amount', 'wish', 'order'])",
+              "id": {
+                ".validate": "newData.isString() && newData.val() === $envId"
+              },
+              "label": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 50"
+              },
+              "amount": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000 && newData.val() % 1 === 0"
+              },
+              "wish": {
+                ".validate": "newData.isString() && newData.val().length <= 140"
+              },
+              "order": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 20 && newData.val() % 1 === 0"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            ".validate": "newData.hasChild('env_0')"
+          },
+          "claims": {
+            "$envId": {
+              ".read": true,
+              ".write": "!data.exists()",
+              ".validate": "root.child('lunarApricot').child('trees').child($treeId).child('envelopes').child($envId).exists() && newData.hasChildren(['openedAt', 'claimedByDevice'])",
+              "openedAt": {
+                ".validate": "newData.isNumber() && newData.val() <= now + 60000 && newData.val() >= now - 60000"
+              },
+              "claimedByDevice": {
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{16,64}$/)"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "devices": {
+        ".read": false,
+        ".write": false,
+        "$deviceId": {
+          ".read": true,
+          "trees": {
+            "$treeId": {
+              ".write": "!data.exists()",
+              ".validate": "$deviceId.matches(/^[A-Za-z0-9_-]{16,64}$/) && $treeId.matches(/^[A-Za-z0-9_-]{16,32}$/) && root.child('lunarApricot').child('trees').child($treeId).child('meta').child('ownerDeviceId').val() === $deviceId && newData.hasChildren(['treeId', 'title', 'envelopeCount', 'totalAmount', 'createdAt'])",
+              "treeId": {
+                ".validate": "newData.isString() && newData.val() === $treeId"
+              },
+              "title": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+              },
+              "envelopeCount": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 30 && newData.val() % 1 === 0"
+              },
+              "totalAmount": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3000000000 && newData.val() % 1 === 0"
+              },
+              "createdAt": {
+                ".validate": "newData.isNumber() && newData.val() <= now + 60000 && newData.val() >= now - 300000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    }
+  }
+}
