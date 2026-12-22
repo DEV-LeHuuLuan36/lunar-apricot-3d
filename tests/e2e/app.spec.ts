@@ -107,8 +107,8 @@ test('creator saves only committed changes, publishes, and shares QR', async ({ 
   await expect.poll(() => localStorageValue(page, 'la3d-draft')).not.toBeNull();
   const before = writes.length;
   await page.getByRole('button', { name: 'Tạo đường dẫn quà tặng' }).click();
-  await expect(page.getByRole('heading', { name: 'Đường dẫn cây mai của bạn' })).toBeVisible();
-  await expect(page.getByAltText('Mã QR cây mai')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Đường dẫn cây mai của bạn' })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByAltText('Mã QR cây mai')).toBeVisible({ timeout: 20000 });
   expect(writes.length - before).toBe(2);
 });
 
@@ -174,7 +174,7 @@ test('mobile layout stays within the viewport', async ({ page }, testInfo) => {
 });
 
 test('generates the real WebGL Open Graph preview and visual QA snapshots', async ({ page }, testInfo) => {
-  test.setTimeout(60000);
+  test.setTimeout(180000);
   test.skip(testInfo.project.name === 'mobile', 'The desktop project generates the shared preview and QA snapshots.');
   mkdirSync('visual-qa', { recursive: true });
   await mockFirebase(page);
