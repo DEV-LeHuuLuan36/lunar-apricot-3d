@@ -4,6 +4,8 @@
 
 ![Mai Vàng Lộc Xuân 3D](./public/og-preview.png)
 
+**Trải nghiệm trực tiếp:** [https://dev-lehuuluan36.github.io/lunar-apricot-3d/](https://dev-lehuuluan36.github.io/lunar-apricot-3d/)
+
 ## Tính năng nổi bật
 
 - **Cây mai vàng 3D dáng tàn thông:** Dựng bằng Three.js kết hợp `InstancedMesh` để tối ưu hiệu năng hiển thị trên cả máy tính và điện thoại, gồm chậu gốm viền vàng, sỏi trắng, thân cành 4 cấp, hoa mai 5 cánh kèm nhị và nụ, lá non, đèn dây ấm và tua rua đỏ vàng.
@@ -95,4 +97,4 @@ Khi đẩy mã lên nhánh `main`, workflow [`.github/workflows/ci-deploy.yml`](
 
 ## Tác giả
 
-Phát triển bởi **DEV-LeHuuLuan36**.
+Phát triển bởi [**DEV-LeHuuLuan36**](https://github.com/DEV-LeHuuLuan36).
